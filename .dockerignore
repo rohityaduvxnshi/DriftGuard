@@ -1,0 +1,29 @@
+# Keep the build context (and image) small: only ship what serving needs.
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.git/
+.github/
+tests/
+conftest.py
+data/
+mlruns/
+mlflow.db
+drift_history.db
+docs/
+*.md
+!README.md
+.gitignore
+docker-compose.yml
+requirements.txt
+
+# reference.csv is only used for drift *computation* (offline), not serving.
+models/reference.csv
+
+# Ship only the two generated drift artifacts from reports/, nothing else.
+reports/*
+!reports/drift_report.html
+!reports/drift_summary.json

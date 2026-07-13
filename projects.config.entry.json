@@ -1,0 +1,11 @@
+{
+  "_comment": "Merge this entry into the dash-board.in monorepo's projects.config.json, matching the existing entries' exact schema/field names before committing. Field names below are a best-guess template.",
+  "title": "DriftGuard",
+  "subdomain": "driftguard.dash-board.in",
+  "repo": "c:/GitHub/DriftGuard",
+  "liveUrl": "https://driftguard.dash-board.in",
+  "backend": "fly.io",
+  "stack": ["python", "fastapi", "xgboost", "mlflow", "evidently", "docker"],
+  "status": "in-progress",
+  "description": "MLOps demand-forecasting service: XGBoost + MLflow, FastAPI serving, Evidently drift monitoring, gated retraining."
+}

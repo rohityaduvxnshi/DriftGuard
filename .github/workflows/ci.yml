@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Lint (ruff)
+        run: ruff check .
+
+      - name: Download dataset (UCI hour.csv)
+        run: python scripts/download_data.py
+
+      - name: Tests (pytest)
+        run: pytest -q
+
+      - name: Training smoke test (tiny model on real data)
+        run: |
+          python - <<'EOF'
+          from src.train import train
+          r = train(save=False, register=False, n_estimators=30)
+          assert r["metrics"]["rmse"] > 0, r
+          print("smoke train OK:", r["metrics"])
+          EOF
+
+      - name: Docker build (validates the serving image)
+        run: docker build -t driftguard:ci .

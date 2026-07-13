@@ -1,0 +1,145 @@
+{
+  "n_current": 2333,
+  "n_reference": 10885,
+  "n_columns": 18,
+  "drift_share": 0.7222222222222222,
+  "n_drifted_columns": 13,
+  "threshold": 0.5,
+  "dataset_drift": true,
+  "prediction_drift": {
+    "drifted": true,
+    "method": "Wasserstein distance (normed)",
+    "score": 0.9612465087913903,
+    "threshold": 0.1
+  },
+  "drifted_columns": [
+    "temp",
+    "atemp",
+    "hum",
+    "windspeed",
+    "lag_1",
+    "lag_24",
+    "lag_168",
+    "roll_mean_24",
+    "roll_std_24",
+    "prediction",
+    "season",
+    "yr",
+    "mnth"
+  ],
+  "methods_used": [
+    "Jensen-Shannon distance",
+    "Wasserstein distance (normed)"
+  ],
+  "report_path": "reports\\drift_report.html",
+  "per_column": {
+    "temp": {
+      "method": "Wasserstein distance (normed)",
+      "score": 0.9397102977067533,
+      "threshold": 0.1,
+      "drifted": true
+    },
+    "atemp": {
+      "method": "Wasserstein distance (normed)",
+      "score": 1.1200249092397527,
+      "threshold": 0.1,
+      "drifted": true
+    },
+    "hum": {
+      "method": "Wasserstein distance (normed)",
+      "score": 1.201747697507875,
+      "threshold": 0.1,
+      "drifted": true
+    },
+    "windspeed": {
+      "method": "Wasserstein distance (normed)",
+      "score": 1.5205325751380598,
+      "threshold": 0.1,
+      "drifted": true
+    },
+    "lag_1": {
+      "method": "Wasserstein distance (normed)",
+      "score": 1.2666532596750426,
+      "threshold": 0.1,
+      "drifted": true
+    },
+    "lag_24": {
+      "method": "Wasserstein distance (normed)",
+      "score": 1.281856435098812,
+      "threshold": 0.1,
+      "drifted": true
+    },
+    "lag_168": {
+      "method": "Wasserstein distance (normed)",
+      "score": 1.4408029313529203,
+      "threshold": 0.1,
+      "drifted": true
+    },
+    "roll_mean_24": {
+      "method": "Wasserstein distance (normed)",
+      "score": 3.251924967339039,
+      "threshold": 0.1,
+      "drifted": true
+    },
+    "roll_std_24": {
+      "method": "Wasserstein distance (normed)",
+      "score": 3.426149895376225,
+      "threshold": 0.1,
+      "drifted": true
+    },
+    "prediction": {
+      "method": "Wasserstein distance (normed)",
+      "score": 0.9612465087913903,
+      "threshold": 0.1,
+      "drifted": true
+    },
+    "season": {
+      "method": "Jensen-Shannon distance",
+      "score": 0.5286314231003134,
+      "threshold": 0.1,
+      "drifted": true
+    },
+    "yr": {
+      "method": "Jensen-Shannon distance",
+      "score": 0.5621878905659534,
+      "threshold": 0.1,
+      "drifted": true
+    },
+    "mnth": {
+      "method": "Jensen-Shannon distance",
+      "score": 0.6198428323364389,
+      "threshold": 0.1,
+      "drifted": true
+    },
+    "hr": {
+      "method": "Jensen-Shannon distance",
+      "score": 0.005778015204201906,
+      "threshold": 0.1,
+      "drifted": false
+    },
+    "holiday": {
+      "method": "Jensen-Shannon distance",
+      "score": 0.009132632198383731,
+      "threshold": 0.1,
+      "drifted": false
+    },
+    "weekday": {
+      "method": "Jensen-Shannon distance",
+      "score": 0.02050198852815673,
+      "threshold": 0.1,
+      "drifted": false
+    },
+    "workingday": {
+      "method": "Jensen-Shannon distance",
+      "score": 0.009663004221400108,
+      "threshold": 0.1,
+      "drifted": false
+    },
+    "weathersit": {
+      "method": "Jensen-Shannon distance",
+      "score": 0.06822364623900523,
+      "threshold": 0.1,
+      "drifted": false
+    }
+  }
+}
