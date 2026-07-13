@@ -2,9 +2,12 @@
 
 import hashlib
 
+import mlflow
+import mlflow.xgboost
 from xgboost import XGBRegressor
 
 from src import retrain
+from src.train import load_model
 from scripts.simulate_drift import make_drifted_batch, make_indistribution_batch
 
 
@@ -43,10 +46,21 @@ def test_drift_triggers_candidate_without_promoting(monkeypatch, tmp_path):
 def test_promote_writes_target_without_touching_production(monkeypatch, tmp_path):
     prod_path = retrain.MODEL_PATH  # real production model
     before = _hash(prod_path)
+    # Hermetic: fresh checkouts (CI) have no local mlflow.db, so register the
+    # served model as v1 in a throwaway registry and promote from there.
+    monkeypatch.setattr(
+        retrain, "TRACKING_URI", f"sqlite:///{(tmp_path / 'mlflow.db').as_posix()}"
+    )
+    mlflow.set_tracking_uri(retrain.TRACKING_URI)
+    mlflow.set_experiment("driftguard")  # earlier tests leave a stale active experiment id
+    with mlflow.start_run():
+        mlflow.xgboost.log_model(
+            load_model(), name="model", registered_model_name=retrain.REGISTERED_MODEL
+        )
     target = tmp_path / "promoted.json"
     monkeypatch.setattr(retrain, "MODEL_PATH", target)
 
-    retrain.promote("1")  # v1 exists in the real registry (Phase 2)
+    retrain.promote("1")
 
     assert target.exists()
     reloaded = XGBRegressor()
