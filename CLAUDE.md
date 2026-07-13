@@ -73,19 +73,20 @@ Direct deps pinned in `requirements.txt`; transitive deps resolve from these.
   **served model NOT changed** (`promote()` is a separate manual swap). Demo:
   candidate v2 test RMSE 46.81 vs prod 50.94; model.json byte-unchanged.
   `test_retrain.py` (3 pass, incl. hash-equality check on the served model).
-- **Phase 6 — Dockerization: ✅ AUTHORED (not built — no Docker locally).**
+- **Phase 6 — Dockerization: ✅ COMPLETE (built + verified 2026-07-13).**
   `Dockerfile` (python:3.12-slim, non-root, `requirements-serve.txt`, bakes
   model.json + drift report, uvicorn on $PORT), `docker-compose.yml`,
-  `requirements-serve.txt` (lean: no mlflow/evidently). **Validated the runtime
-  dep set** by building a serve-only venv and running the full API (health,
-  predict, /drift, /drift-report all OK). Image size UNMEASURED — est. ~0.7–0.9 GB
-  (slim + numpy/pandas/scipy/sklearn/xgboost), under the 1 GB target; **confirm on
-  first `docker build`**.
-- **Phase 7 — CI/CD: ✅ AUTHORED.** `.github/workflows/ci.yml`: install → ruff →
-  download data → pytest → training smoke test → `docker build` (all sequential;
-  any failure blocks). Lint/test/smoke steps validated locally. **Deferred to first
-  push:** the live GitHub run (green + red-on-failure) and the CI-side docker build,
-  since pushing to GitHub is part of the deploy session.
+  `requirements-serve.txt` (lean: no mlflow/evidently). **Measured image size:
+  740 MB** (first build was 1.73 GB — the regular xgboost manylinux wheel drags
+  ~400 MB of nvidia/nccl CUDA deps; serve image now pins `xgboost-cpu`, same
+  `import xgboost`, identical predictions). `docker run` verified: `/health`,
+  `/predict` (420.19, ~5 ms in-container), `/drift` all OK.
+- **Phase 7 — CI/CD: ✅ COMPLETE (live run green 2026-07-13).**
+  `.github/workflows/ci.yml`: install → ruff → download data → pytest → training
+  smoke test → `docker build` (sequential; any failure blocks). First live run was
+  genuinely RED — the promote test depended on the local gitignored `mlflow.db`
+  (see changelog v1.1) — which also proved red-on-failure blocking; green after
+  making the test hermetic.
 - **Phase 8 — Deploy: ✅ AUTHORED (not deployed).** `fly.toml` (scale-to-zero),
   `.github/workflows/keepalive.yml` (cron `/health` ping), `projects.config.entry.json`
   (ready to merge). Caddy block + rollback + drift-report choice recorded in §7.
@@ -95,13 +96,14 @@ Direct deps pinned in `requirements.txt`; transitive deps resolve from these.
   p99 3.68 ms**; **HTTP /predict p50 12.3 / p95 28.7 / p99 38.1 ms**. Honest README
   written (problem→decisions→metrics-vs-baseline→limitations→next).
 
-**All local phases complete. Remaining work is the hands-on deploy session:** real
-`docker build`, `fly deploy`, DNS + Caddy on the VPS, projects.config merge, live
-CI run, and pinning the verified rollback command + measured image size.
+**2026-07-13 session:** pushed to GitHub (repo `rohityaduvxnshi/DriftGuard`), CI
+green after a hermetic-test fix, Docker image built (740 MB) and container-verified.
+flyctl installed to `~\.fly\bin\flyctl.exe` but **not authenticated** — permission
+sandbox blocked running it, and `fly auth login` needs the user's browser anyway.
 
-**Session plan (done):** full autonomous run of local phases (0–5, 7, 9). Docker
-(6) and deploy (8) artifacts authored but not executed — no Docker/Fly CLI locally,
-and live deploy needs the user's Fly account + VPS SSH key + DNS.
+**Remaining work (needs the user):** `fly launch`/`fly deploy` (Fly account login),
+DNS + Caddy block on the VPS (SSH key), projects.config merge, keep-alive enable,
+and pinning the verified rollback command.
 
 ---
 
@@ -161,6 +163,13 @@ Dockerfile docker-compose.yml fly.toml
 - **2026-07-03 — Evidently drift-share extraction.** Use `DataDriftPreset`; read
   `DriftedColumnsCount.value.share` from `snapshot.dict()` and compare to a
   configurable threshold. See §8 for the auto-selected statistical tests.
+- **2026-07-13 — `xgboost-cpu` in the serve image (not the regular wheel).** The
+  regular xgboost 3.3.0 manylinux wheel depends on ~400 MB of nvidia/nccl CUDA
+  libraries the CPU-only Fly instance can never use; it pushed the image to
+  1.73 GB. `xgboost-cpu==3.3.0` is the official CPU-only build of the same
+  package (`import xgboost` unchanged, predictions byte-identical). Image:
+  740 MB. Training/dev keeps the regular wheel in `requirements.txt` — the
+  split only exists in `requirements-serve.txt`.
 
 ---
 
@@ -201,6 +210,17 @@ Dockerfile docker-compose.yml fly.toml
   HTTP 12.3/28.7/38.1 ms). Honest README with real metrics-vs-baseline and a
   limitations section. 19 tests green. All local phases done; only the hands-on
   deploy session remains.
+- **v1.1 — 2026-07-13 — First push, CI green, Docker built + verified.** Pushed to
+  `rohityaduvxnshi/DriftGuard`. First CI run RED: `test_promote_...` called
+  `promote("1")` against the real registry, which only exists in the local
+  gitignored `mlflow.db` — fresh CI clones have no registry ("Registered Model
+  driftguard-demand not found"; masked locally, reproduced via fresh clone). Fixed
+  by registering the served model into a throwaway per-test registry (same
+  monkeypatch pattern as the sibling tests); second run GREEN — the red run
+  doubles as the "CI fails on failure" verification. Docker: first build 1.73 GB
+  → `xgboost-cpu` in `requirements-serve.txt` → **740 MB**; container verified
+  (`/health`, `/predict` 420.19 @ ~5 ms, `/drift`). flyctl installed (not
+  authenticated). 19 tests green.
 
 ---
 
@@ -252,9 +272,6 @@ Dockerfile docker-compose.yml fly.toml
   MLOps pipeline, not a live forecaster.
 - **Free-tier cold starts** (~30–60s) on Fly scale-to-zero wake; mitigated by
   keep-alive, not eliminated.
-- **Docker image not built / not measured this session** (Docker not installed
-  locally). Runtime dep set proven via a serve-only venv; actual `docker build`,
-  image size, and `docker run` health check are deferred to the deploy session.
 - **MAPE (27.1%) reads high vs R² 0.943.** MAPE is dominated by low-count night
   hours (cnt as low as 1), where a tiny absolute error is a large percentage.
   RMSE/MAE/R² are the meaningful accuracy metrics here; MAPE is reported for
@@ -272,13 +289,15 @@ Dockerfile docker-compose.yml fly.toml
 
 ## 9. Next Steps
 
-All local phases (0–9) are complete. Remaining work is the **hands-on deploy
-session** with the user:
+All local phases (0–9) are complete. Push, CI, and the Docker build/run landed
+2026-07-13. Remaining work is the **hands-on deploy session** with the user:
 
-- [ ] `docker build` the image; record the real size here (est. ~0.7–0.9 GB).
-- [ ] Run the container (`docker run` / `docker compose up`) and confirm `/health`.
-- [ ] Push to GitHub; confirm the CI run is green (and red on an introduced failure).
-- [ ] `fly launch` / `fly deploy`; record the assigned `*.fly.dev` URL.
+- [x] `docker build` the image — **740 MB** (2026-07-13; `xgboost-cpu` serve wheel).
+- [x] Run the container and confirm `/health` — verified, plus `/predict` + `/drift`.
+- [x] Push to GitHub; CI green (first run genuinely red → fixed → green, which
+      also verified red-on-failure blocking).
+- [ ] `fly auth login` (user), then `fly launch` / `fly deploy`; record the
+      assigned `*.fly.dev` URL. flyctl is installed at `~\.fly\bin\flyctl.exe`.
 - [ ] Add the Caddy block + DNS on the VPS; verify `https://driftguard.dash-board.in/health`.
 - [ ] Enable the keep-alive cron; verify a cold start warms.
 - [ ] Verify and pin the exact `fly releases rollback` command.
