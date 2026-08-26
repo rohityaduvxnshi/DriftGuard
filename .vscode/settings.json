@@ -1,0 +1,15 @@
+{
+  // Use this repo's own virtual environment (not the global WindowsApps Python).
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe",
+  "python.terminal.activateEnvironment": true,
+
+  // Testing: pytest against the tests/ directory.
+  "python.testing.pytestEnabled": true,
+  "python.testing.unittestEnabled": false,
+  "python.testing.pytestArgs": ["tests"],
+
+  // Ruff is this project's linter/formatter (pinned in requirements.txt, run in CI).
+  "[python]": {
+    "editor.defaultFormatter": "charliermarsh.ruff"
+  }
+}

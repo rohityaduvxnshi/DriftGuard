@@ -1,0 +1,14 @@
+{
+  // Extensions recommended for working on DriftGuard.
+  "recommendations": [
+    "ms-python.python",
+    "ms-python.vscode-pylance",
+    "ms-python.debugpy",
+    "charliermarsh.ruff",
+    "ms-azuretools.vscode-containers",
+    "redhat.vscode-yaml",
+    "tamasfe.even-better-toml",
+    "github.vscode-github-actions",
+    "mechatroner.rainbow-csv"
+  ]
+}
