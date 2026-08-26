@@ -23,11 +23,11 @@ COPY reports/drift_report.html reports/drift_summary.json ./reports/
 RUN useradd --create-home appuser && chown -R appuser /app
 USER appuser
 
-EXPOSE 8080
+EXPOSE 8000
 
-# Local self-check (Fly has its own health checks). Uses stdlib — no curl needed.
+# Container self-check. Uses stdlib — no curl needed.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=25s --retries=3 \
-    CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=2).status==200 else 1)"
+    CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=2).status==200 else 1)"
 
-# Fly.io injects $PORT; default to 8080 for local runs.
-CMD ["sh", "-c", "uvicorn src.app:app --host 0.0.0.0 --port ${PORT:-8080}"]
+# Port is overridable via $PORT; defaults to 8000 to match the local uvicorn command.
+CMD ["sh", "-c", "uvicorn src.app:app --host 0.0.0.0 --port ${PORT:-8000}"]

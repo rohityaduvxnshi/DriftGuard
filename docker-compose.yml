@@ -1,11 +1,11 @@
-# Local dev convenience only. No Postgres — SQLite/local files cover the demo
-# (see CLAUDE.md §5). Production runs the same image on Fly.io.
+# Runs the serving image locally on http://localhost:8000. No Postgres — SQLite/local
+# files cover the demo (see CLAUDE.md §5).
 services:
   driftguard:
     build: .
     image: driftguard:local
     ports:
-      - "8080:8080"
+      - "8000:8000"
     environment:
-      - PORT=8080
+      - PORT=8000
     restart: unless-stopped

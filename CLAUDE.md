@@ -3,6 +3,9 @@
 > **Instruction to self:** Read this file at the start of every session. Update
 > **Current Status** and the **Changelog** before ending any session that changed
 > the project. This is the single source of truth for project state.
+>
+> For an exhaustive, machine-facing description of every module, contract and
+> invariant, read [`docs/AI_CONTEXT.md`](docs/AI_CONTEXT.md) as well.
 
 ---
 
@@ -13,9 +16,12 @@ DriftGuard is an end-to-end demand-forecasting **service** (not a notebook) for
 (calendar + weather + lags + rolling stats) → XGBoost regressor tracked in MLflow
 → FastAPI serving (`/predict`, `/predict/batch`, `/health`, `/drift`) → Evidently
 drift monitoring → **gated** retraining candidate (no blind auto-deploy) → Docker
-→ GitHub Actions CI → Fly.io behind Caddy at `driftguard.dash-board.in`. It exists
-as an MLOps portfolio piece proving production **ownership** of a model — serving,
+→ GitHub Actions CI → **runs locally on `http://127.0.0.1:8000`**. It exists as an
+MLOps portfolio piece proving production **ownership** of a model — serving,
 monitoring, and a defensible retraining story — not just training.
+
+**The project runs entirely on localhost.** It requires no cloud account, no
+credentials, no API keys, no environment variables, and no external services.
 
 ---
 
@@ -29,9 +35,9 @@ Component → tool:
 - **Serving:** FastAPI + uvicorn, Pydantic v2 — `src/app.py`, `src/schemas.py`
 - **Drift:** Evidently `DataDriftPreset` — `src/drift.py`, `reports/drift_report.html`
 - **Retrain:** gated candidate registration — `src/retrain.py`
-- **Container:** Docker (`python:3.12-slim`), `docker-compose` local dev only
+- **Container:** Docker (`python:3.12-slim`), `docker-compose` for local runs
 - **CI:** GitHub Actions — `.github/workflows/ci.yml`
-- **Deploy:** Fly.io (scale-to-zero) + Caddy reverse-proxy on the Windows VPS
+- **Runtime:** local only — uvicorn or Docker, port **8000**
 
 ### Resolved exact versions (pinned 2026-07-03, Python 3.12.10, Win11)
 
@@ -46,10 +52,14 @@ Component → tool:
 | pytest | 9.1.1 | | |
 
 Direct deps pinned in `requirements.txt`; transitive deps resolve from these.
+`requirements-serve.txt` is the lean serving subset (no mlflow, no evidently,
+`xgboost-cpu` instead of `xgboost`).
 
 ---
 
 ## 3. Current Status
+
+**All phases complete. The project is finished, tested, and runs locally.**
 
 - **Phase 0 — Scaffolding: ✅ COMPLETE.** Repo skeleton, venv, pinned deps
   installed clean, Evidently API introspected, this file created.
@@ -62,7 +72,7 @@ Direct deps pinned in `requirements.txt`; transitive deps resolve from these.
 - **Phase 3 — FastAPI serving: ✅ COMPLETE.** `/health`, `/predict`,
   `/predict/batch` with Pydantic v2 validation (422 on bad input), per-request
   latency middleware + response field. Verified on live uvicorn (5pm workday →
-  ~485). 4 tests pass.
+  ~485). 5 tests pass.
 - **Phase 4 — Drift monitoring: ✅ COMPLETE.** `src/drift.py` (Evidently
   DataDriftPreset, data+prediction drift), `scripts/simulate_drift.py`,
   `models/reference.csv` (training dist + preds), `/drift` + `/drift-report`
@@ -75,65 +85,80 @@ Direct deps pinned in `requirements.txt`; transitive deps resolve from these.
   `test_retrain.py` (3 pass, incl. hash-equality check on the served model).
 - **Phase 6 — Dockerization: ✅ COMPLETE (built + verified 2026-07-13).**
   `Dockerfile` (python:3.12-slim, non-root, `requirements-serve.txt`, bakes
-  model.json + drift report, uvicorn on $PORT), `docker-compose.yml`,
-  `requirements-serve.txt` (lean: no mlflow/evidently). **Measured image size:
-  740 MB** (first build was 1.73 GB — the regular xgboost manylinux wheel drags
-  ~400 MB of nvidia/nccl CUDA deps; serve image now pins `xgboost-cpu`, same
-  `import xgboost`, identical predictions). `docker run` verified: `/health`,
-  `/predict` (420.19, ~5 ms in-container), `/drift` all OK.
+  model.json + drift report, uvicorn on `$PORT`, default 8000), `docker-compose.yml`,
+  `requirements-serve.txt`. **Measured image size: 740 MB** (first build was
+  1.73 GB — the regular xgboost manylinux wheel drags ~400 MB of nvidia/nccl CUDA
+  deps; serve image now pins `xgboost-cpu`, same `import xgboost`, identical
+  predictions). `docker run` verified: `/health`, `/predict` (420.19, ~5 ms
+  in-container), `/drift` all OK.
 - **Phase 7 — CI/CD: ✅ COMPLETE (live run green 2026-07-13).**
   `.github/workflows/ci.yml`: install → ruff → download data → pytest → training
   smoke test → `docker build` (sequential; any failure blocks). First live run was
   genuinely RED — the promote test depended on the local gitignored `mlflow.db`
   (see changelog v1.1) — which also proved red-on-failure blocking; green after
-  making the test hermetic.
-- **Phase 8 — Deploy: ✅ AUTHORED (not deployed).** `fly.toml` (scale-to-zero),
-  `.github/workflows/keepalive.yml` (cron `/health` ping), `projects.config.entry.json`
-  (ready to merge). Caddy block + rollback + drift-report choice recorded in §7.
-  Live `fly deploy`, DNS, and the projects.config merge are the deploy session's work.
+  making the test hermetic. Needs no secrets.
+- **Phase 8 — Local deployment: ✅ COMPLETE (2026-08-25).** Was a cloud phase;
+  reduced to localhost during the handover. Runs two ways, both on port 8000:
+  a virtualenv + uvicorn, or `docker compose up --build`. See §7.
 - **Phase 9 — Benchmarks + docs: ✅ COMPLETE.** `scripts/benchmark_latency.py`;
   measured latency (i5 11th-gen, single row): **model-only p50 1.64 / p95 2.57 /
   p99 3.68 ms**; **HTTP /predict p50 12.3 / p95 28.7 / p99 38.1 ms**. Honest README
-  written (problem→decisions→metrics-vs-baseline→limitations→next).
+  plus the full handover documentation set in `docs/`.
 
-**2026-07-13 session:** pushed to GitHub (repo `rohityaduvxnshi/DriftGuard`), CI
-green after a hermetic-test fix, Docker image built (740 MB) and container-verified.
-flyctl installed to `~\.fly\bin\flyctl.exe` but **not authenticated** — permission
-sandbox blocked running it, and `fly auth login` needs the user's browser anyway.
+**2026-08-25 handover session:** project transferred to a new owner. All cloud and
+VPS deployment removed (`fly.toml`, `.github/workflows/keepalive.yml`,
+`projects.config.entry.json` deleted). Serving port standardised to **8000**
+everywhere. `data/raw/hour.csv` committed (1.1 MB) so a fresh clone runs with zero
+network access. Full documentation set authored under `docs/`. Verified: `ruff
+check .` clean, `pytest -q` → **19 passed**.
 
-**Remaining work (needs the user):** `fly launch`/`fly deploy` (Fly account login),
-DNS + Caddy block on the VPS (SSH key), projects.config merge, keep-alive enable,
-and pinning the verified rollback command.
+**Remaining work:** none required. The optional ideas are in §9.
 
 ---
 
 ## 4. Repository Map
 
 ```
-CLAUDE.md              # this file — context/changelog/deploy record
-README.md              # honest write-up (real numbers land Phase 9)
-requirements.txt       # pinned direct deps
-.gitignore .dockerignore
-data/raw/              # hour.csv (gitignored; fetched by download script)
+CLAUDE.md              # this file — context/changelog/project state
+README.md              # entry point: what it is, results, quickstart
+HANDOVER.md            # read-me-first for the new owner
+docs/
+  UNDERSTANDING.md     # deep explanation of how every part works
+  IMPLEMENTATION_PLAN.md  # plain-English build plan, phase by phase
+  DEPLOYMENT.md        # local run guide (venv + Docker) + troubleshooting
+  API.md               # HTTP endpoint reference
+  RUNBOOK.md           # operational recipes (retrain, promote, drift)
+  AI_CONTEXT.md        # exhaustive machine-facing project context
+  GLOSSARY.md          # ML / MLOps terminology
+requirements.txt       # pinned direct deps (dev + training)
+requirements-serve.txt # lean pinned deps for the serving image
+.gitignore .dockerignore .gitattributes conftest.py
+data/raw/hour.csv      # UCI dataset — COMMITTED (1.1 MB, 17,379 rows)
 src/
-  data.py              # load + leak-free feature engineering
-  train.py             # training + MLflow logging + registry
+  data.py              # load + leak-free feature engineering + chrono split
+  train.py             # training + MLflow logging + registry + load_model
   evaluate.py          # metrics + seasonal-naive baseline comparison
   drift.py             # Evidently drift detection + HTML report
-  retrain.py           # gated retraining trigger
+  retrain.py           # gated retraining trigger + explicit promote()
   schemas.py           # Pydantic request/response models
   app.py               # FastAPI app
-models/model.json      # trained XGBoost model, baked into image
-reports/drift_report.html
+models/
+  model.json           # trained XGBoost model, baked into the image
+  reference.csv        # drift reference (training features + predictions)
+reports/
+  drift_report.html    # Evidently report, served at /drift-report
+  drift_summary.json   # drift summary, served at /drift
 scripts/
-  download_data.py     # fetch UCI hour.csv
+  download_data.py     # fetch UCI hour.csv (no-op — file is committed)
   benchmark_latency.py # p50/p95/p99
-  simulate_drift.py    # drifted serving batch for the demo
-tests/                 # test_data / test_train / test_api / test_drift
+  simulate_drift.py    # drifted + in-distribution serving batches
+tests/                 # test_data / test_train / test_api / test_drift / test_retrain
 .github/workflows/ci.yml
-Dockerfile docker-compose.yml fly.toml
+Dockerfile docker-compose.yml
 ```
-(Files appear as their phase lands; see Repository Map updates in the changelog.)
+
+Gitignored, created at runtime: `.venv/`, `mlflow.db`, `mlruns/`, `__pycache__/`,
+`.pytest_cache/`, `.ruff_cache/`.
 
 ---
 
@@ -145,31 +170,38 @@ Dockerfile docker-compose.yml fly.toml
   The resolver picked current majors that install cleanly with numpy 2.5 /
   Evidently 0.7. Our API usage (XGBRegressor train/save/load; MLflow
   log-params/metrics/model + registry) is stable across the 2.x→3.x bump.
-  Deviation recorded per the spec's "record any deviation" rule.
 - **2026-07-03 — Model baked into the Docker image** (`COPY models/model.json`)
-  instead of pulled from a remote MLflow server. Free-tier constraint: a remote
-  tracking server is unnecessary infra for this demo; the container serves with
-  no external artifact store.
+  instead of pulled from a remote MLflow server. A remote tracking server is
+  unnecessary infra for this demo; the container serves with no external artifact
+  store.
 - **2026-07-03 — Drift is engineered, not natural.** The UCI dataset covers only
   2011–2012, so there is no live data stream to drift. `simulate_drift.py`
   produces a shifted batch to demonstrate detection honestly.
-- **2026-07-03 — Backend off-VPS on Fly.io.** DriftGuard is a Linux Docker
-  service; running it on the Windows VPS needs WSL2/Hyper-V and burns VPS
-  resources. Established pattern: heavy backend on Fly.io, VPS is the HTTPS edge
-  via Caddy reverse-proxy only.
-- **2026-07-03 — Postgres/Neon skipped.** Spec marks it optional; SQLite/local
-  files cover drift + retrain history for the demo. Add only if a historical
-  dashboard needs it.
+- **2026-07-03 — Postgres/Neon skipped.** SQLite/local files cover drift +
+  retrain history for the demo. Add only if a historical dashboard needs it.
 - **2026-07-03 — Evidently drift-share extraction.** Use `DataDriftPreset`; read
   `DriftedColumnsCount.value.share` from `snapshot.dict()` and compare to a
   configurable threshold. See §8 for the auto-selected statistical tests.
 - **2026-07-13 — `xgboost-cpu` in the serve image (not the regular wheel).** The
   regular xgboost 3.3.0 manylinux wheel depends on ~400 MB of nvidia/nccl CUDA
-  libraries the CPU-only Fly instance can never use; it pushed the image to
-  1.73 GB. `xgboost-cpu==3.3.0` is the official CPU-only build of the same
-  package (`import xgboost` unchanged, predictions byte-identical). Image:
-  740 MB. Training/dev keeps the regular wheel in `requirements.txt` — the
-  split only exists in `requirements-serve.txt`.
+  libraries a CPU-only container can never use; it pushed the image to 1.73 GB.
+  `xgboost-cpu==3.3.0` is the official CPU-only build of the same package
+  (`import xgboost` unchanged, predictions byte-identical). Image: 740 MB.
+  Training/dev keeps the regular wheel in `requirements.txt` — the split only
+  exists in `requirements-serve.txt`.
+- **2026-08-25 — Localhost only; all cloud deployment removed.** On handover, the
+  Fly.io + Caddy + custom-domain path was deleted rather than transferred: it
+  depended on the previous owner's accounts, DNS and VPS SSH key, none of which
+  transfer cleanly. Docker is retained, so any host that runs a container can
+  still run this — but nothing in the repo assumes a specific one.
+- **2026-08-25 — Serving port standardised to 8000.** Previously 8080 in Docker
+  and 8000 for local uvicorn. One port everywhere removes a whole class of
+  "why can't I reach it" confusion. Still overridable via `$PORT`.
+- **2026-08-25 — `data/raw/hour.csv` committed (1.1 MB).** Previously gitignored
+  and fetched from the UCI archive at setup time. Committing it removes a network
+  dependency and a real failure mode (the UCI archive has been intermittently
+  unavailable). `scripts/download_data.py` is kept as a fallback and no-ops when
+  the file is present.
 
 ---
 
@@ -187,29 +219,27 @@ Dockerfile docker-compose.yml fly.toml
   baseline). Test RMSE 50.94 beats naive 107.22; model.json saved; `test_train.py` (3 pass).
 - **v0.4 — 2026-07-03 — Phase 3 FastAPI serving.** `src/schemas.py` (Pydantic v2),
   `src/app.py` (`/health`, `/predict`, `/predict/batch`, latency middleware).
-  `test_api.py` (4 pass); live uvicorn smoke-tested.
+  `test_api.py`; live uvicorn smoke-tested.
 - **v0.5 — 2026-07-03 — Phase 4 drift monitoring.** `src/drift.py` (Evidently 0.7.21
   DataDriftPreset, data+prediction drift, HTML report + JSON summary),
   `scripts/simulate_drift.py`, `/drift` + `/drift-report` endpoints, reference
   snapshot. Threshold 0.5 cleanly separates in-dist (0.000) from drifted (0.722).
-  `test_drift.py` (5 API+drift pass). Exact tests recorded in §8.
+  Exact tests recorded in §8.
 - **v0.6 — 2026-07-03 — Phase 5 gated retraining.** `src/retrain.py`:
   `check_and_maybe_retrain` (drift-gated candidate training + MLflow registration,
   no auto-promote), `promote()` (explicit swap). `test_retrain.py` (3 pass).
 - **v0.7 — 2026-07-03 — Phase 6 Docker (authored).** `Dockerfile` (slim, non-root,
   lean serve deps), `docker-compose.yml`, `requirements-serve.txt`. Made train.py's
   mlflow import lazy so serving excludes mlflow/evidently. Runtime deps validated
-  via a serve-only venv (full API works). Not built here — no Docker installed.
+  via a serve-only venv (full API works).
 - **v0.8 — 2026-07-03 — Phase 7 CI.** `.github/workflows/ci.yml` (ruff → pytest →
   smoke-train → docker build). Steps validated locally; live GH run deferred to push.
-- **v0.9 — 2026-07-03 — Phase 8 deploy config (authored).** `fly.toml`,
-  `keepalive.yml`, `projects.config.entry.json`; §7 filled with Caddy block, DNS,
-  drift-report choice, rollback. Live deploy deferred (needs user creds/VPS/DNS).
+- **v0.9 — 2026-07-03 — Phase 8 deploy config (authored).** Cloud deploy config
+  authored. *Superseded and removed in v1.2 — see below.*
 - **v1.0 — 2026-07-03 — Phase 9 benchmarks + docs; local build complete.**
   `scripts/benchmark_latency.py` + measured p50/p95/p99 (model 1.64/2.57/3.68 ms;
   HTTP 12.3/28.7/38.1 ms). Honest README with real metrics-vs-baseline and a
-  limitations section. 19 tests green. All local phases done; only the hands-on
-  deploy session remains.
+  limitations section. 19 tests green.
 - **v1.1 — 2026-07-13 — First push, CI green, Docker built + verified.** Pushed to
   `rohityaduvxnshi/DriftGuard`. First CI run RED: `test_promote_...` called
   `promote("1")` against the real registry, which only exists in the local
@@ -219,48 +249,61 @@ Dockerfile docker-compose.yml fly.toml
   monkeypatch pattern as the sibling tests); second run GREEN — the red run
   doubles as the "CI fails on failure" verification. Docker: first build 1.73 GB
   → `xgboost-cpu` in `requirements-serve.txt` → **740 MB**; container verified
-  (`/health`, `/predict` 420.19 @ ~5 ms, `/drift`). flyctl installed (not
-  authenticated). 19 tests green.
+  (`/health`, `/predict` 420.19 @ ~5 ms, `/drift`). 19 tests green.
+- **v1.2 — 2026-08-25 — Handover: localhost-only + full documentation set.**
+  Project transferred to a new owner.
+  - **Removed:** `fly.toml`, `.github/workflows/keepalive.yml`,
+    `projects.config.entry.json`. All Fly.io / Caddy / VPS / DNS / custom-domain
+    references stripped from every file. No deployment now depends on an account,
+    a credential, or a machine belonging to the previous owner.
+  - **Port standardised to 8000** in `Dockerfile` (EXPOSE, HEALTHCHECK, `$PORT`
+    default) and `docker-compose.yml` (`8000:8000`), matching local uvicorn.
+  - **`data/raw/hour.csv` committed** (1.1 MB) with a `.gitignore` negation, so a
+    fresh clone trains and serves with no network access.
+  - **Documentation set authored:** `HANDOVER.md` plus `docs/UNDERSTANDING.md`,
+    `docs/IMPLEMENTATION_PLAN.md`, `docs/DEPLOYMENT.md`, `docs/API.md`,
+    `docs/RUNBOOK.md`, `docs/AI_CONTEXT.md`, `docs/GLOSSARY.md`. README rewritten.
+  - **Verified after the changes:** `ruff check .` clean; `pytest -q` →
+    **19 passed** (192 s).
 
 ---
 
-## 7. Deployment (dash-board.in)
+## 7. Running It (localhost)
 
-> Status: **CONFIG AUTHORED, NOT DEPLOYED.** `fly.toml`, keep-alive workflow, and
-> the `projects.config.entry.json` snippet exist. Live `fly deploy` + Caddy/DNS +
-> the projects.config merge are deferred to a hands-on session with the user
-> (needs Fly account, VPS SSH key `~/.ssh/dashboard_vps`, DNS access, and the real
-> monorepo `projects.config.json`).
+> Status: **LOCAL ONLY.** There is no cloud deployment, no hosting provider, no
+> domain, and no infrastructure to maintain. Everything below runs on the
+> developer's own machine and needs no accounts, keys or environment variables.
+> Full instructions and troubleshooting: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
-- **Subdomain:** `driftguard.dash-board.in`
-- **Backend host:** Fly.io (scale-to-zero, `fly.toml`: shared-cpu-1x / 1GB /
-  internal_port 8080 / `/health` check). Live URL: _TBD `*.fly.dev` on `fly launch`_.
-- **Deploy:** `fly launch` (first time; may assign a unique app name → update
-  `fly.toml`), then `fly deploy` to redeploy. Image builds from `Dockerfile`.
-- **Env vars:** none required to serve (model + drift report baked in). Fly sets
-  routing; app listens on `$PORT` (default 8080).
-- **Caddy block** (add to the VPS Caddyfile, per-subdomain auto-HTTPS; deploy via
-  the existing zip→scp→Expand-Archive pattern with SSH key `~/.ssh/dashboard_vps`,
-  then reload Caddy):
-  ```caddy
-  driftguard.dash-board.in {
-      reverse_proxy https://<app>.fly.dev {
-          header_up Host {upstream_hostport}
-      }
-  }
-  ```
-- **DNS:** add an A/CNAME for `driftguard.dash-board.in` per the existing subdomain
-  convention (points at the VPS running Caddy).
-- **Drift report:** served by **FastAPI at `/drift-report`** (chosen over pushing a
-  static copy to the VPS — simpler, one source of truth; the HTML is baked into the
-  image). Reachable at `driftguard.dash-board.in/drift-report` through Caddy.
-- **Keep-alive:** `.github/workflows/keepalive.yml` cron pings `/health` every
-  ~10 min (UptimeRobot is an equivalent alternative). Enable after deploy.
-- **Rollback:** `fly releases` to list, then `fly releases rollback` (or
-  `fly deploy --image <previous-image-ref>`). _Exact command to be verified and
-  pinned here on first deploy._
-- **projects.config.json:** merge `projects.config.entry.json` into the monorepo's
-  file, matching the existing entries' schema, then commit there.
+**Service URL:** `http://127.0.0.1:8000` — `/health`, `/predict`, `/predict/batch`,
+`/drift`, `/drift-report`, plus FastAPI's `/docs` and `/openapi.json`.
+
+**Path A — virtualenv (development):**
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pytest -q                        # 19 passed
+.\.venv\Scripts\python.exe -m uvicorn src.app:app --port 8000
+```
+macOS/Linux: `python3.12 -m venv .venv` then `.venv/bin/python` in place of the
+Windows path.
+
+**Path B — Docker:**
+```powershell
+docker compose up --build          # http://localhost:8000
+```
+or `docker build -t driftguard .` then `docker run --rm -p 8000:8000 driftguard`.
+
+- **Env vars:** none required. `PORT` is optional and defaults to 8000.
+- **Baked into the image:** `models/model.json`, `reports/drift_report.html`,
+  `reports/drift_summary.json`. Regenerating any of them requires a rebuild.
+- **Not in the image:** mlflow, evidently, the dataset, the tests — training,
+  drift computation and retraining all run offline from the repo, not in the container.
+- **Rollback:** `models/model.json` is committed, so `git checkout -- models/model.json`
+  restores the known-good served model after a bad `promote()`. See
+  [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
+- **MLflow UI (optional):** `mlflow ui --backend-store-uri sqlite:///mlflow.db`
+  → `http://127.0.0.1:5000`. `mlflow.db` does not exist until you train.
 
 ---
 
@@ -270,12 +313,14 @@ Dockerfile docker-compose.yml fly.toml
   only), so `simulate_drift.py` engineers a drifted batch.
 - **Dataset is historical (2011–2012)** — the model is a demonstration of the
   MLOps pipeline, not a live forecaster.
-- **Free-tier cold starts** (~30–60s) on Fly scale-to-zero wake; mitigated by
-  keep-alive, not eliminated.
+- **No feature store** — the API caller must supply the lag/rolling features.
 - **MAPE (27.1%) reads high vs R² 0.943.** MAPE is dominated by low-count night
   hours (cnt as low as 1), where a tiny absolute error is a large percentage.
   RMSE/MAE/R² are the meaningful accuracy metrics here; MAPE is reported for
   completeness, not as the headline.
+- **Latency numbers are sequential single-request**, not a concurrency/load test.
+- **No drift history** — only the single latest `drift_summary.json`, no trend view.
+- **No authentication or rate limiting** on the API — it is a local demo service.
 - **Evidently auto-selects tests by batch size (CONFIRMED Phase 4).** At our
   serving-batch sizes (n≈2000–2333) `DataDriftPreset` uses **Wasserstein distance
   (normed)** for numerical columns and **Jensen-Shannon distance** for categorical
@@ -289,18 +334,19 @@ Dockerfile docker-compose.yml fly.toml
 
 ## 9. Next Steps
 
-All local phases (0–9) are complete. Push, CI, and the Docker build/run landed
-2026-07-13. Remaining work is the **hands-on deploy session** with the user:
+All phases (0–9) are complete and the project runs end-to-end locally with no
+outstanding work. Optional extensions, in rough order of value:
 
-- [x] `docker build` the image — **740 MB** (2026-07-13; `xgboost-cpu` serve wheel).
-- [x] Run the container and confirm `/health` — verified, plus `/predict` + `/drift`.
-- [x] Push to GitHub; CI green (first run genuinely red → fixed → green, which
-      also verified red-on-failure blocking).
-- [ ] `fly auth login` (user), then `fly launch` / `fly deploy`; record the
-      assigned `*.fly.dev` URL. flyctl is installed at `~\.fly\bin\flyctl.exe`.
-- [ ] Add the Caddy block + DNS on the VPS; verify `https://driftguard.dash-board.in/health`.
-- [ ] Enable the keep-alive cron; verify a cold start warms.
-- [ ] Verify and pin the exact `fly releases rollback` command.
-- [ ] Merge `projects.config.entry.json` into the monorepo `projects.config.json`.
-- [ ] (Optional) drift-history store; feature store for server-side lag computation;
-      concurrency/load testing.
+- [ ] **Feature store** so the API computes lags/rolling from recent history
+      server-side instead of requiring the caller to supply them. This is the
+      single biggest gap between this and a real serving system.
+- [ ] **Drift history store** (SQLite table + a trend endpoint/view) instead of a
+      single latest-summary JSON, so drift can be watched over time.
+- [ ] **Concurrency / load testing** (locust or `hey`) to turn the single-request
+      latency numbers into real throughput numbers.
+- [ ] **Live-accuracy monitoring** — compare predictions against actuals once
+      ground truth arrives, to catch concept drift that data drift misses.
+- [ ] **Authentication + rate limiting** if the service is ever exposed beyond
+      localhost.
+- [ ] **Slice-level candidate evaluation** in `retrain.py` (per-hour, per-season)
+      so the promotion decision has more than one aggregate number behind it.

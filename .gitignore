@@ -7,8 +7,10 @@ venv/
 .pytest_cache/
 .ruff_cache/
 
-# Data (downloaded, not committed)
+# Data — hour.csv IS committed (1.1 MB, public UCI dataset) so a fresh clone runs
+# with zero network access. Any other raw file stays out.
 data/raw/*.csv
+!data/raw/hour.csv
 data/raw/*.zip
 
 # MLflow local tracking
@@ -21,4 +23,6 @@ drift_history.db
 # OS / editor
 .DS_Store
 .idea/
-.vscode/
+
+# .vscode/ IS committed: interpreter path, pytest and ruff config only.
+# Nothing machine-specific lives in it.
